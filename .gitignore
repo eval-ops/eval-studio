@@ -64,8 +64,7 @@ site/
 
 # OS
 Thumbs.db
-.claude/worktrees/
-.claude/swarm/
+.claude/
 
 # Code review (local-only)
 review/
