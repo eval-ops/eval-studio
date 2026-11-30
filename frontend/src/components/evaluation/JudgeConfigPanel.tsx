@@ -62,7 +62,9 @@ export function JudgeConfigPanel({ value, onChange, disabled }: JudgeConfigPanel
     const model = provider?.default_model ?? '';
     setSelectedProviderId(providerId);
     setSelectedModel(model);
-    onChange({ provider_id: providerId, model, rubric_id: selectedRubricId });
+    if (model) {
+      onChange({ provider_id: providerId, model, rubric_id: selectedRubricId });
+    }
 
     if (provider && !provider.single_model) {
       fetchModels(providerId, provider.default_model);
@@ -79,7 +81,9 @@ export function JudgeConfigPanel({ value, onChange, disabled }: JudgeConfigPanel
   const handleRubricSelect = (rubricId: string) => {
     const newRubricId = rubricId === 'none' ? undefined : rubricId;
     setSelectedRubricId(newRubricId);
-    onChange({ provider_id: selectedProviderId, model: selectedModel, rubric_id: newRubricId });
+    if (selectedProviderId && selectedModel) {
+      onChange({ provider_id: selectedProviderId, model: selectedModel, rubric_id: newRubricId });
+    }
   };
 
   const effectiveProviderId = value?.provider_id ?? selectedProviderId;
@@ -111,7 +115,9 @@ export function JudgeConfigPanel({ value, onChange, disabled }: JudgeConfigPanel
                 )}
               >
                 <p className="text-sm font-medium">{provider.name}</p>
-                <p className="mt-1 text-xs text-muted-foreground">{provider.default_model}</p>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  {provider.default_model || 'No default model — select a model'}
+                </p>
                 <div className="mt-2 flex flex-wrap gap-1">
                   {provider.tags.map((tag) => (
                     <Badge key={tag} variant="secondary" className="text-[10px] px-1.5 py-0">

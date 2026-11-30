@@ -57,7 +57,10 @@ vi.mock('@/components/evaluation/JudgeConfigPanel', () => ({
     onChange: (v: unknown) => void;
   }) => (
     <div data-testid="judge-config">
-      <button data-testid="mock-select-judge" onClick={() => onChange({ provider_id: 'judge-1' })}>
+      <button
+        data-testid="mock-select-judge"
+        onClick={() => onChange({ provider_id: 'judge-1', model: 'judge-model' })}
+      >
         Select Judge
       </button>
     </div>
@@ -497,7 +500,10 @@ describe('ArenaComparison page', () => {
     expect(request.mode).toBe('arena');
     expect(request.dataset_id).toBe('ds-1');
     expect(request.config.contestants).toHaveLength(2);
-    expect(request.config.judge_config).toEqual({ provider_id: 'judge-1' });
+    expect(request.config.judge_config).toEqual({
+      provider_id: 'judge-1',
+      model: 'judge-model',
+    });
   });
 
   it('shows "Starting..." text when isLoading is true', async () => {

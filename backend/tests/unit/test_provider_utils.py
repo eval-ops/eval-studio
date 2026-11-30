@@ -6,6 +6,7 @@ import httpx
 import pytest
 from openai import AsyncOpenAI
 
+from app.adapters.base import JudgeConfigParams
 from app.core.providers import ProviderProfile, ProviderRegistry
 from app.services.provider_utils import (
     ResolvedModel,
@@ -34,6 +35,13 @@ def registry():
         name="Cloud GPT",
         default_model="gpt-4",
         api_key_env="OPENAI_API_KEY",
+    )
+    reg._items["compatible-endpoint"] = ProviderProfile(
+        id="compatible-endpoint",
+        name="Compatible Endpoint",
+        default_model="",
+        api_base="https://compatible.example.com/v1",
+        api_key_env="COMPATIBLE_API_KEY",
     )
     return reg
 
@@ -73,6 +81,68 @@ async def test_resolve_from_direct_config(registry):
 
     assert result.model == "openai/custom-model"
     assert result.api_base == "http://localhost:9090/v1"
+
+
+@pytest.mark.asyncio
+async def test_resolve_selected_default_model_for_provider_without_default(registry):
+    """A provider-backed selected model resolves without a provider default."""
+    with patch.dict("os.environ", {"COMPATIBLE_API_KEY": "compatible-key"}):
+        config = {"provider_id": "compatible-endpoint", "default_model": "granite-3"}
+        result = resolve_model_config(config, registry=registry)
+
+    assert result.model == "openai/granite-3"
+    assert result.api_key == "compatible-key"
+    assert result.api_base == "https://compatible.example.com/v1"
+
+
+@pytest.mark.asyncio
+async def test_resolve_selected_default_model_overrides_provider_default(registry):
+    """An explicitly selected default_model outranks the provider default."""
+    config = {"provider_id": "local-llama", "default_model": "mistral-7b"}
+    result = resolve_model_config(config, registry=registry)
+
+    assert result.model == "openai/mistral-7b"
+
+
+@pytest.mark.asyncio
+async def test_resolve_model_override_outranks_selected_default_model(registry):
+    """A direct model override outranks both selected and provider defaults."""
+    config = {"provider_id": "local-llama", "model": "granite-3", "default_model": "mistral-7b"}
+    result = resolve_model_config(config, registry=registry)
+
+    assert result.model == "openai/granite-3"
+
+
+@pytest.mark.asyncio
+async def test_resolve_provider_without_model_raises_when_no_selection_or_fallback(registry):
+    """No selected, provider, or settings model produces a clear resolution error."""
+    with patch("app.services.provider_utils.settings") as mock_settings:
+        mock_settings.default_model = None
+        mock_settings.litellm_api_key = None
+        mock_settings.ssl_cert_file = None
+        mock_settings.ssl_client_key = None
+
+        config = {"provider_id": "compatible-endpoint"}
+        with pytest.raises(ValueError, match="No model could be resolved"):
+            resolve_model_config(config, registry=registry)
+
+
+@pytest.mark.asyncio
+async def test_resolve_keeps_existing_openai_compatible_prefix(registry):
+    """Already prefixed OpenAI-compatible models are not double-prefixed."""
+    config = {"provider_id": "compatible-endpoint", "default_model": "openai/granite-3"}
+    result = resolve_model_config(config, registry=registry)
+
+    assert result.model == "openai/granite-3"
+
+
+@pytest.mark.asyncio
+async def test_resolve_does_not_prefix_native_litellm_model(registry):
+    """Models for providers without api_base remain native LiteLLM identifiers."""
+    config = {"provider_id": "cloud-gpt", "default_model": "anthropic/claude-3"}
+    result = resolve_model_config(config, registry=registry)
+
+    assert result.model == "anthropic/claude-3"
 
 
 @pytest.mark.asyncio
@@ -302,8 +372,6 @@ async def test_resolve_model_override_empty_string_uses_default(registry):
 @pytest.mark.asyncio
 async def test_resolve_judge_config_with_model_override(registry):
     """resolve_judge_config passes model from judge_ref to override provider default."""
-    from app.adapters.base import JudgeConfigParams
-
     config = {
         "judge_config": {
             "provider_id": "local-llama",
@@ -319,10 +387,25 @@ async def test_resolve_judge_config_with_model_override(registry):
 
 
 @pytest.mark.asyncio
+async def test_resolve_judge_config_normalizes_openai_compatible_model(registry):
+    """A bare judge model for an OpenAI-compatible provider receives the LiteLLM prefix."""
+    config = {
+        "judge_config": {
+            "provider_id": "compatible-endpoint",
+            "model": "granite-3",
+        }
+    }
+    judge_params = JudgeConfigParams()
+    with patch("app.services.provider_utils.provider_registry", registry):
+        result = resolve_judge_config(config, judge_params)
+
+    assert result.model == "openai/granite-3"
+    assert result.api_base == "https://compatible.example.com/v1"
+
+
+@pytest.mark.asyncio
 async def test_resolve_judge_config_without_model_uses_default(registry):
     """resolve_judge_config without model in judge_ref uses provider default_model."""
-    from app.adapters.base import JudgeConfigParams
-
     config = {
         "judge_config": {
             "provider_id": "local-llama",

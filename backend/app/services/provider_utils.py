@@ -82,7 +82,7 @@ def resolve_model_config(
     provider = registry.get_provider(provider_id) if provider_id else None
 
     if provider:
-        model = config.get("model") or provider.default_model
+        model = config.get("model") or config.get("default_model") or provider.default_model
         api_key = provider.api_key
         api_base = provider.api_base
         shared = provider.model_dump(include=_PROVIDER_SHARED_FIELDS)
@@ -117,12 +117,22 @@ def resolve_model_config(
     if not shared.get("ssl_client_key"):
         shared["ssl_client_key"] = getattr(settings, "ssl_client_key", None)
 
+    if provider_type == "litellm" and api_base:
+        model = _normalize_openai_compatible_model(model)
+
     return ResolvedModel(
         model=model or "",
         api_key=api_key,
         api_base=api_base,
         **shared,
     )
+
+
+def _normalize_openai_compatible_model(model: str | None) -> str | None:
+    """Prefix bare model IDs for LiteLLM's OpenAI-compatible provider mode."""
+    if not model or model.startswith("openai/"):
+        return model
+    return f"openai/{model}"
 
 
 def resolve_judge_config(

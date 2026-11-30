@@ -90,7 +90,11 @@ export default function QAEvaluation() {
   }, [datasetItems]);
 
   const isConfigValid = Boolean(
-    selectedDatasetId && modelEndpoint && judgeConfig && selectedEvaluatorId,
+    selectedDatasetId &&
+    modelEndpoint &&
+    judgeConfig?.provider_id &&
+    judgeConfig?.model &&
+    selectedEvaluatorId,
   );
 
   const handleStart = async () => {

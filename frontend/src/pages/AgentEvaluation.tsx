@@ -109,7 +109,10 @@ export default function AgentEvaluation() {
 
   const isSubprocessHarness = selectedHarnessType === 'subprocess';
   const isConfigValid = Boolean(
-    (isSubprocessHarness || modelEndpoint) && judgeConfig && selectedEvaluatorId,
+    (isSubprocessHarness || modelEndpoint) &&
+    judgeConfig?.provider_id &&
+    judgeConfig?.model &&
+    selectedEvaluatorId,
   );
 
   const handleToolSelect = useCallback((tc: ToolCall) => {

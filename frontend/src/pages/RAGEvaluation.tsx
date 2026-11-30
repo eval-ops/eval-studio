@@ -99,7 +99,8 @@ export default function RAGEvaluation() {
   const isConfigValid = Boolean(
     selectedDatasetId &&
     isRagEndpointValid &&
-    judgeConfig &&
+    judgeConfig?.provider_id &&
+    judgeConfig?.model &&
     selectedMetrics.length > 0 &&
     selectedEvaluatorId,
   );
