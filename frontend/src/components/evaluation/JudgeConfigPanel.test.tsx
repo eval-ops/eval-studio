@@ -42,6 +42,14 @@ const singleModelProvider = {
   single_model: true,
 };
 
+const providerWithoutDefault = {
+  ...provider,
+  id: 'p3',
+  name: 'Compatible Endpoint',
+  default_model: '',
+  api_base: 'https://compatible.example.com/v1',
+};
+
 const rubric = {
   id: 'r1',
   name: 'Accuracy Rubric',
@@ -112,6 +120,36 @@ describe('JudgeConfigPanel', () => {
     expect(onChange).toHaveBeenCalledWith(
       expect.objectContaining({ provider_id: 'p1', model: 'gpt-4', rubric_id: 'r1' }),
     );
+  });
+
+  it('does not emit an incomplete judge config before a model is selected', async () => {
+    mockListProviders.mockResolvedValue([providerWithoutDefault]);
+    mockListProviderModels.mockResolvedValue([{ id: 'granite-3', owned_by: 'compatible' }]);
+    const user = userEvent.setup();
+    render(<JudgeConfigPanel value={undefined} onChange={onChange} />);
+
+    await waitFor(() => {
+      expect(screen.getByText('Compatible Endpoint')).toBeInTheDocument();
+    });
+
+    await user.click(screen.getByRole('combobox'));
+    await user.click(screen.getByRole('option', { name: /Accuracy Rubric/ }));
+    expect(onChange).not.toHaveBeenCalled();
+
+    await user.click(screen.getByText('Compatible Endpoint'));
+    expect(onChange).not.toHaveBeenCalled();
+
+    await waitFor(() => {
+      expect(screen.getAllByRole('combobox').length).toBe(2);
+    });
+    await user.click(screen.getAllByRole('combobox')[0]!);
+    await user.click(screen.getByRole('option', { name: /granite-3/ }));
+
+    expect(onChange).toHaveBeenCalledWith({
+      provider_id: 'p3',
+      model: 'granite-3',
+      rubric_id: 'r1',
+    });
   });
 
   it('fetches models when provider is selected', async () => {

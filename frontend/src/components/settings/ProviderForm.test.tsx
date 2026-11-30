@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import type { Provider } from '@/types';
@@ -414,12 +414,11 @@ describe('ProviderForm', () => {
     });
 
     it('shows success message on successful test', async () => {
-      const user = userEvent.setup();
       testConnectionResponse = { success: true, message: 'Connected successfully' };
 
       render(<ProviderForm open={true} onOpenChange={vi.fn()} />);
 
-      await user.click(screen.getByRole('button', { name: /test connection/i }));
+      fireEvent.click(screen.getByRole('button', { name: /test connection/i }));
 
       await waitFor(() => {
         expect(screen.getByText(/Connected successfully/)).toBeInTheDocument();
@@ -431,12 +430,11 @@ describe('ProviderForm', () => {
     });
 
     it('shows error message on failed test', async () => {
-      const user = userEvent.setup();
       testConnectionResponse = { success: false, message: 'Connection failed: refused' };
 
       render(<ProviderForm open={true} onOpenChange={vi.fn()} />);
 
-      await user.click(screen.getByRole('button', { name: /test connection/i }));
+      fireEvent.click(screen.getByRole('button', { name: /test connection/i }));
 
       await waitFor(() => {
         expect(screen.getByText(/Connection failed: refused/)).toBeInTheDocument();
@@ -448,7 +446,6 @@ describe('ProviderForm', () => {
     });
 
     it('shows loading state during test', async () => {
-      const user = userEvent.setup();
       // Use a promise that we control to hold the fetch in progress
       let resolveFetch: (value: Response) => void;
       const pendingFetch = new Promise<Response>((resolve) => {
@@ -468,7 +465,7 @@ describe('ProviderForm', () => {
 
       render(<ProviderForm open={true} onOpenChange={vi.fn()} />);
 
-      await user.click(screen.getByRole('button', { name: /test connection/i }));
+      fireEvent.click(screen.getByRole('button', { name: /test connection/i }));
 
       // Should show loading text
       expect(screen.getByText('Testing...')).toBeInTheDocument();

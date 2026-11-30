@@ -7,7 +7,7 @@ function getSystemTheme(): Theme {
 }
 
 function getStoredTheme(): Theme {
-  const stored = localStorage.getItem('theme');
+  const stored = window.localStorage.getItem('theme');
   if (stored === 'light' || stored === 'dark') return stored;
   return getSystemTheme();
 }
@@ -32,7 +32,7 @@ function getSnapshot(): Theme {
 
 function setTheme(theme: Theme) {
   currentTheme = theme;
-  localStorage.setItem('theme', theme);
+  window.localStorage.setItem('theme', theme);
   applyTheme(theme);
   listeners.forEach((cb) => cb());
 }

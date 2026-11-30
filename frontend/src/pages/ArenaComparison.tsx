@@ -73,7 +73,11 @@ export default function ArenaComparison() {
 
   const validContestants = contestants.filter((c) => c.name && (c.default_model || c.single_model));
   const isConfigValid = Boolean(
-    validContestants.length >= 2 && selectedDatasetId && judgeConfig && selectedEvaluatorId,
+    validContestants.length >= 2 &&
+    selectedDatasetId &&
+    judgeConfig?.provider_id &&
+    judgeConfig?.model &&
+    selectedEvaluatorId,
   );
 
   const handleStart = async () => {
