@@ -13,6 +13,7 @@ interface JsonSchema {
   type?: string;
   const?: unknown;
   enum?: unknown[];
+  anyOf?: JsonSchema[];
   required?: string[];
   properties?: Record<string, JsonSchema>;
   items?: JsonSchema;
@@ -65,6 +66,13 @@ function validateAgainstSchema(value: unknown, schema: JsonSchema, path = 'value
 
   if (schema.enum && !schema.enum.includes(value)) {
     errors.push(`${path}: ${JSON.stringify(value)} is not one of ${JSON.stringify(schema.enum)}`);
+  }
+
+  if (
+    schema.anyOf &&
+    !schema.anyOf.some((subschema) => validateAgainstSchema(value, subschema, path).length === 0)
+  ) {
+    errors.push(`${path}: does not match any of the allowed schemas`);
   }
 
   if (schema.type === 'object' && value && typeof value === 'object' && !Array.isArray(value)) {
@@ -204,6 +212,32 @@ describe('WS protocol conformance', () => {
       expect(errors, `${name} fixture failed validation`).toEqual([]);
     });
   }
+
+  it('rejects fixtures that violate generated schemas', () => {
+    const messageChunkFixture = FIXTURES.MessageChunk;
+    expect(messageChunkFixture).toBeDefined();
+    const invalidChunk = structuredClone(messageChunkFixture!);
+    const invalidChunkData = invalidChunk.data as { content: unknown };
+    invalidChunk.sender = 'invalid-sender';
+    invalidChunkData.content = 42;
+    const chunkSchema = resolveRefs(schemas.MessageChunk!) as JsonSchema;
+    expect(validateAgainstSchema(invalidChunk, chunkSchema)).toEqual([
+      'value.sender: "invalid-sender" is not one of ["user","agent","system","judge"]',
+      'value.data.content: expected string, received integer',
+    ]);
+  });
+
+  it('rejects values outside a nullable schema', () => {
+    const errorFixture = FIXTURES.ErrorMsg;
+    expect(errorFixture).toBeDefined();
+    const invalidError = structuredClone(errorFixture!);
+    const invalidErrorData = invalidError.data as { code: unknown };
+    invalidErrorData.code = 42;
+    const errorSchema = resolveRefs(schemas.ErrorMsg!) as JsonSchema;
+    expect(validateAgainstSchema(invalidError, errorSchema)).toContain(
+      'value.data.code: does not match any of the allowed schemas',
+    );
+  });
 
   it('all envelope types have matching FE fixtures', () => {
     for (const name of Object.keys(schemas)) {
