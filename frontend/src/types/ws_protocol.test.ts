@@ -5,12 +5,20 @@
  * If this test fails, the FE WS types have drifted from the backend
  * Pydantic models in backend/app/schemas/ws_chat.py.
  */
-import Ajv from 'ajv';
 import { describe, expect, it } from 'vitest';
 
 import wsProtocol from './generated/ws_protocol.json';
 
-const ajv = new Ajv({ strict: false });
+interface JsonSchema {
+  type?: string;
+  const?: unknown;
+  enum?: unknown[];
+  anyOf?: JsonSchema[];
+  required?: string[];
+  properties?: Record<string, JsonSchema>;
+  items?: JsonSchema;
+  additionalProperties?: boolean | JsonSchema;
+}
 
 /**
  * Resolve $ref pointers within a single schema object.
@@ -34,6 +42,78 @@ function resolveRefs(schema: Record<string, unknown>): Record<string, unknown> {
     resolved.properties = props;
   }
   return resolved;
+}
+
+function schemaTypeOf(value: unknown): string {
+  if (value === null) return 'null';
+  if (Array.isArray(value)) return 'array';
+  if (typeof value === 'number' && Number.isInteger(value)) return 'integer';
+  return typeof value;
+}
+
+function validateAgainstSchema(value: unknown, schema: JsonSchema, path = 'value'): string[] {
+  const errors: string[] = [];
+
+  if (schema.type && schemaTypeOf(value) !== schema.type) {
+    errors.push(`${path}: expected ${schema.type}, received ${schemaTypeOf(value)}`);
+  }
+
+  if ('const' in schema && value !== schema.const) {
+    errors.push(
+      `${path}: expected ${JSON.stringify(schema.const)}, received ${JSON.stringify(value)}`,
+    );
+  }
+
+  if (schema.enum && !schema.enum.includes(value)) {
+    errors.push(`${path}: ${JSON.stringify(value)} is not one of ${JSON.stringify(schema.enum)}`);
+  }
+
+  if (
+    schema.anyOf &&
+    !schema.anyOf.some((subschema) => validateAgainstSchema(value, subschema, path).length === 0)
+  ) {
+    errors.push(`${path}: does not match any of the allowed schemas`);
+  }
+
+  if (schema.type === 'object' && value && typeof value === 'object' && !Array.isArray(value)) {
+    const record = value as Record<string, unknown>;
+
+    for (const property of schema.required ?? []) {
+      if (!(property in record)) {
+        errors.push(`${path}: missing required property ${property}`);
+      }
+    }
+
+    for (const [property, propertySchema] of Object.entries(schema.properties ?? {})) {
+      if (property in record) {
+        errors.push(
+          ...validateAgainstSchema(record[property], propertySchema, `${path}.${property}`),
+        );
+      }
+    }
+
+    if (typeof schema.additionalProperties === 'object') {
+      for (const [property, propertyValue] of Object.entries(record)) {
+        if (!(property in (schema.properties ?? {}))) {
+          errors.push(
+            ...validateAgainstSchema(
+              propertyValue,
+              schema.additionalProperties,
+              `${path}.${property}`,
+            ),
+          );
+        }
+      }
+    }
+  }
+
+  if (schema.type === 'array' && Array.isArray(value) && schema.items) {
+    value.forEach((item, index) => {
+      errors.push(...validateAgainstSchema(item, schema.items!, `${path}[${index}]`));
+    });
+  }
+
+  return errors;
 }
 
 // Map backend Pydantic class names → FE fixture samples that must validate.
@@ -127,16 +207,37 @@ describe('WS protocol conformance', () => {
     it(`${name} fixture validates against backend schema`, () => {
       const rawSchema = schemas[name];
       expect(rawSchema).toBeDefined();
-      const schema = resolveRefs(rawSchema!);
-      const validate = ajv.compile(schema);
-      const valid = validate(fixture);
-      if (!valid) {
-        throw new Error(
-          `${name} fixture failed validation:\n${JSON.stringify(validate.errors, null, 2)}`,
-        );
-      }
+      const schema = resolveRefs(rawSchema!) as JsonSchema;
+      const errors = validateAgainstSchema(fixture, schema);
+      expect(errors, `${name} fixture failed validation`).toEqual([]);
     });
   }
+
+  it('rejects fixtures that violate generated schemas', () => {
+    const messageChunkFixture = FIXTURES.MessageChunk;
+    expect(messageChunkFixture).toBeDefined();
+    const invalidChunk = structuredClone(messageChunkFixture!);
+    const invalidChunkData = invalidChunk.data as { content: unknown };
+    invalidChunk.sender = 'invalid-sender';
+    invalidChunkData.content = 42;
+    const chunkSchema = resolveRefs(schemas.MessageChunk!) as JsonSchema;
+    expect(validateAgainstSchema(invalidChunk, chunkSchema)).toEqual([
+      'value.sender: "invalid-sender" is not one of ["user","agent","system","judge"]',
+      'value.data.content: expected string, received integer',
+    ]);
+  });
+
+  it('rejects values outside a nullable schema', () => {
+    const errorFixture = FIXTURES.ErrorMsg;
+    expect(errorFixture).toBeDefined();
+    const invalidError = structuredClone(errorFixture!);
+    const invalidErrorData = invalidError.data as { code: unknown };
+    invalidErrorData.code = 42;
+    const errorSchema = resolveRefs(schemas.ErrorMsg!) as JsonSchema;
+    expect(validateAgainstSchema(invalidError, errorSchema)).toContain(
+      'value.data.code: does not match any of the allowed schemas',
+    );
+  });
 
   it('all envelope types have matching FE fixtures', () => {
     for (const name of Object.keys(schemas)) {
