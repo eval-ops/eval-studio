@@ -23,12 +23,13 @@ jobs:
       - name: Install uv
         uses: astral-sh/setup-uv@v4
         with:
+          version: "0.13.5"
           enable-cache: true
 
       - name: Lint backend
         working-directory: backend
         run: |
-          uv sync --quiet --all-extras
+          uv sync --quiet --frozen --all-extras
           uv run ruff check .
           uv run ruff format --check .
 
@@ -57,12 +58,13 @@ jobs:
       - name: Install uv
         uses: astral-sh/setup-uv@v4
         with:
+          version: "0.13.5"
           enable-cache: true
 
       - name: Run backend tests
         working-directory: backend
         run: |
-          uv sync --quiet --all-extras
+          uv sync --quiet --frozen --all-extras
           uv run pytest -v --tb=short
 
   test-frontend:
